@@ -34,7 +34,7 @@ jobs:
             echo "Upstream file looks too small, aborting."
             exit 1
           fi
-          awk '{ sub(/\r$/, ""); if ($0 != ".aizhan.com" && $0 != ".51.la") print }' \
+          awk '{ sub(/\r$/, ""); if ($0 != ".aizhan.com" && $0 != ".51.la" && $0 !~ /^\.?([^.]+\.)+baidu\.com$/) print }' \
             /tmp/reject-upstream.conf > reject.conf
           test -s reject.conf
           for excluded in '.aizhan.com' '.51.la'; do
@@ -44,6 +44,12 @@ jobs:
             fi
             echo "${excluded} occurrences: $(grep -cxF "${excluded}" reject.conf || true)"
           done
+          baidu_count="$(grep -cE '^\.?([^.]+\.)+baidu\.com$' reject.conf || true)"
+          echo "*.baidu.com occurrences: ${baidu_count}"
+          if [ "${baidu_count}" -ne 0 ]; then
+            echo "*.baidu.com rules are still present, aborting."
+            exit 1
+          fi
           echo "Filtered lines: $(wc -l < reject.conf)"
 
       - name: Commit and push if changed
