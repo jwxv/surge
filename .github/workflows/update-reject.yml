@@ -1,0 +1,59 @@
+name: Update reject.conf
+
+on:
+  schedule:
+    # 00:23 UTC = 08:23 Asia/Taipei, daily
+    - cron: '23 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-reject-conf
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download upstream and filter .aizhan.com
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 5 \
+            --output /tmp/reject-upstream.conf \
+            https://ruleset.skk.moe/List/domainset/reject.conf
+          test -s /tmp/reject-upstream.conf
+          lines="$(wc -l < /tmp/reject-upstream.conf)"
+          echo "Upstream lines: ${lines}"
+          if [ "${lines}" -lt 10000 ]; then
+            echo "Upstream file looks too small, aborting."
+            exit 1
+          fi
+          awk '{ sub(/\r$/, ""); if ($0 != ".aizhan.com") print }' \
+            /tmp/reject-upstream.conf > reject.conf
+          test -s reject.conf
+          if grep -qxF '.aizhan.com' reject.conf; then
+            echo ".aizhan.com is still present, aborting."
+            exit 1
+          fi
+          echo "Filtered lines: $(wc -l < reject.conf)"
+          echo ".aizhan.com occurrences: $(grep -cxF '.aizhan.com' reject.conf || true)"
+
+      - name: Commit and push if changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add reject.conf
+          if git diff --cached --quiet; then
+            echo 'reject.conf unchanged, nothing to commit.'
+            exit 0
+          fi
+          git commit -m 'chore: update reject.conf'
+          git push
