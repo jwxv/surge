@@ -20,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download upstream and filter .aizhan.com
+      - name: Download upstream and filter excluded domains
         shell: bash
         run: |
           set -euo pipefail
@@ -34,15 +34,17 @@ jobs:
             echo "Upstream file looks too small, aborting."
             exit 1
           fi
-          awk '{ sub(/\r$/, ""); if ($0 != ".aizhan.com") print }' \
+          awk '{ sub(/\r$/, ""); if ($0 != ".aizhan.com" && $0 != ".51.la") print }' \
             /tmp/reject-upstream.conf > reject.conf
           test -s reject.conf
-          if grep -qxF '.aizhan.com' reject.conf; then
-            echo ".aizhan.com is still present, aborting."
-            exit 1
-          fi
+          for excluded in '.aizhan.com' '.51.la'; do
+            if grep -qxF "${excluded}" reject.conf; then
+              echo "${excluded} is still present, aborting."
+              exit 1
+            fi
+            echo "${excluded} occurrences: $(grep -cxF "${excluded}" reject.conf || true)"
+          done
           echo "Filtered lines: $(wc -l < reject.conf)"
-          echo ".aizhan.com occurrences: $(grep -cxF '.aizhan.com' reject.conf || true)"
 
       - name: Commit and push if changed
         shell: bash
